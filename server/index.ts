@@ -180,7 +180,7 @@ export async function startServer(options:{port?:number;dataDir?:string;dev?:boo
   if(dev){const{createServer:createVite}=await import('vite');vite=await createVite({root,server:{middlewareMode:true,ws:{server},fs:{deny:[
     '.env','.env.*','*.{crt,pem,key,p12,pfx,cer,der}','.npmrc','.yarnrc.yml','**/.git/**',
     ...[path.resolve(dataDir),fs.realpathSync(dataDir)].map(directory=>directory.split(path.sep).join('/')+'/**'),
-  ]}},appType:'spa'});app.use(vite.middlewares);}else{app.use(express.static(path.join(root,'dist')));app.use((_req,res)=>res.sendFile(path.join(root,'dist/index.html')));}
+  ]}},appType:'spa'});app.use(vite.middlewares);}else{app.use(express.static(path.join(root,'dist'),{index:false}));app.use((_req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile(path.join(root,'dist/index.html'));});}
   const port=options.port??Number(process.env.PORT||43187);await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port,'0.0.0.0',()=>resolve());});
   if(!options.quiet){const p=(server.address()as{port:number}).port;console.log(`\n  Dibs → http://localhost:${p}`);if(network.lan)console.log(`  LAN      → http://${network.lan.address}:${p} (${network.lan.name})`);else console.log('  Local only: no private LAN interface found.');console.log();}
   let closing:Promise<void>|undefined;

@@ -1,7 +1,7 @@
 import {FinalCategories} from './FinalCategories';
 import {useEffect,useRef,useState} from 'react';
 import {AppLink,usePathname} from './navigation';
-import {ArrowUpRight,ArrowRight,Plus,Users,Monitor,Settings2,Palette,Grid2X2,Layers,CircleHelp,Play,Pause,Flag,Hand,Check,X,Lock,Unlock,Copy,Download,Upload,ChevronDown,ArrowLeft,MoreHorizontal,Zap,QrCode,Pencil,RotateCcw,Trash2,LogOut} from 'lucide-react';
+import {ArrowUpRight,ArrowRight,Plus,Users,Monitor,Settings2,Palette,Grid2X2,Layers,CircleHelp,Play,Pause,Flag,Hand,Check,X,Lock,Unlock,Copy,Download,Upload,ChevronDown,ArrowLeft,MoreHorizontal,Zap,QrCode,Pencil,RotateCcw,Trash2,LogOut,Volume2} from 'lucide-react';
 import type {GameSummary,GameView,Theme} from '../shared/model';
 import {themes,defaultTheme,defaultSettings,emptyRound,roundName} from '../shared/model';
 import {api,download,go,number,playerKey,sortedPlayers,themeStyle,useGame,useGames,useNow,useToast} from './lib';
@@ -10,7 +10,7 @@ import {PresenterControls} from './PresenterControls';
 import {usePresenterDisplay} from './usePresenterDisplay';
 import {createBuzzerInput,sendBuzz} from './buzzer';
 import {HostClue} from './HostClue';
-import {PresenterFeedback} from './media-context';
+import {HostClueMedia,PresenterFeedback} from './media-context';
 import {HostDailyDouble} from './DailyDouble';
 import {FinalWagers} from './FinalWagers';
 import {FinalResults} from './FinalResults';
@@ -166,7 +166,7 @@ function ResetGameDialog({name,command,onClose,onReset}:{name:string;command:Com
   </Modal>;
 }
 
-function HostQuestion({g,command}:{g:GameView;command:Command}){const c=g.current!,q=g.currentQuestion!;const final=g.rounds[g.roundIndex].type==='final';if(q.dailyDouble&&!final)return <HostDailyDouble g={g} command={command}/>;if(c.phase==='modifier')return <HostModifier g={g} command={command}/>;return <div className="host-question"><div className="question-meta"><span>{c.category}</span><span>{q.dailyDouble?'Daily double':number(q.value)}</span></div>{c.phase==='wager'?<><FinalWagers g={g} command={command}/><div className="host-answer"><span className="eyebrow">Host preview</span><RichText text={q.prompt}/><hr/><RichText text={q.answer}/></div></>:<><HostClue g={g} command={command}/><div className="host-answer"><div className="answer-heading"><span className="eyebrow">Answer · host only</span></div><RichText text={q.answer}/>{q.notes&&<div className="host-notes"><RichText text={q.notes}/></div>}</div>{final?<FinalAnswers g={g} command={command}/>:<AnswerDecision key={`${c.questionId}:${c.answerToken||'waiting'}`} g={g} command={command}/>}</>}</div>}
+function HostQuestion({g,command}:{g:GameView;command:Command}){const c=g.current!,q=g.currentQuestion!;const final=g.rounds[g.roundIndex].type==='final';if(q.dailyDouble&&!final)return <HostDailyDouble g={g} command={command}/>;if(c.phase==='modifier')return <HostModifier g={g} command={command}/>;return <div className="host-question"><div className="question-meta"><span>{c.category}</span><span>{q.dailyDouble?'Daily double':number(q.value)}</span></div>{c.phase==='wager'?<><FinalWagers g={g} command={command}/><div className="host-answer"><span className="eyebrow">Host preview</span><RichText text={q.prompt}/><hr/><RichText text={q.answer}/></div></>:<><HostClue g={g} command={command}/><div className="host-answer"><div className="answer-heading"><span className="eyebrow">Answer · host only</span></div><HostClueMedia.Provider value={{g,command,answerOnly:true}}><RichText text={q.answer}/></HostClueMedia.Provider>{q.notes&&<div className="host-notes"><RichText text={q.notes}/></div>}</div>{final?<FinalAnswers g={g} command={command}/>:<AnswerDecision key={`${c.questionId}:${c.answerToken||'waiting'}`} g={g} command={command}/>}</>}</div>}
 function PlayerList({g,command,onAdjust}:{g:GameView;command:Command;onAdjust:(id:string)=>void}){
   const[adding,setAdding]=useState(false),[name,setName]=useState('');
   const addTeamButton=useRef<HTMLButtonElement>(null);
@@ -218,7 +218,7 @@ function ModifierReminders({g,command}:{g:GameView;command:Command}){
 }
 
 function Stage({id}:{id:string}){const{g,error,reportPresenter}=useGame(id,'stage');useEffect(()=>{document.title=g?`${g.name} · Presenter`:'Presenter';},[g?.name]);return g?<PresenterDisplay g={g} report={reportPresenter}/>:<div className="stage-connection" role="status">{error||'Connecting…'}</div>;}
-function PresenterDisplay({g,report}:{g:GameView;report:Parameters<typeof usePresenterDisplay>[1]}){const root=usePresenterDisplay(g,report);return <div ref={root} className="presenter-display"><StageContent g={g}/></div>;}
+function PresenterDisplay({g,report}:{g:GameView;report:Parameters<typeof usePresenterDisplay>[1]}){const{root,blocked,unlock,videoCinema}=usePresenterDisplay(g,report);return <div ref={root} className="presenter-display"><StageContent g={g} videoCinema={videoCinema}/>{blocked&&<button type="button" className="presenter-unlock" onClick={unlock}><Volume2 size={20}/>Click to enable presenter sound &amp; media</button>}</div>;}
 function PlayerEntry({id}:{id:string}){const[hasToken,setHasToken]=useState(!!playerKey(id));return hasToken?<PlayerGame id={id} rejoin={()=>{localStorage.removeItem(`jeopardy:player:${id}`);setHasToken(false);}}/>:<JoinGame id={id} joined={()=>setHasToken(true)}/>;}
 function JoinGame({id,joined}:{id:string;joined:()=>void}){
   const{g,error}=useGame(id,'stage');

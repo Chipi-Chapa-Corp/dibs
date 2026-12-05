@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {ArrowRight,Check,ChevronDown,X} from 'lucide-react';
 import type {GameView} from '../shared/model';
 import {HostClue} from './HostClue';
+import {HostClueMedia} from './media-context';
 import {ContinueQuestion} from './ContinueQuestion';
 import {dailyDoubleStep} from '../shared/daily-double';
 import {AnswerChoices,Button,HostDailyDoubleStatus,Field,RichText} from './components';
@@ -30,7 +31,7 @@ export function HostDailyDouble({g,command}:{g:GameView;command:Command}){
     {step==='open'&&<Button className="dd-primary-action" variant="primary" disabled={disabled} onClick={()=>void run('finalBegin')}>Open question<ArrowRight size={22}/></Button>}
     {(step==='answer'||step==='result')&&<>
       <HostClue g={g} command={command}/>
-      <div className="dd-answer"><h3>Answer</h3><RichText text={q.answer}/></div>
+      <div className="dd-answer"><h3>Answer</h3><HostClueMedia.Provider value={{g,command,answerOnly:true}}><RichText text={q.answer}/></HostClueMedia.Provider></div>
       <div className="team-result-buttons dd-judging" role="group" aria-label={`Result for ${team?.name}`}><Button className="result-correct" aria-pressed={entry?.judged&&entry.correct===true} disabled={disabled} onClick={()=>void run('gradeTeam',{questionId:c.questionId,playerId:team!.id,result:'correct'})}><Check size={20}/>Correct</Button><Button className="result-incorrect" aria-pressed={entry?.judged&&entry.correct===false} disabled={disabled} onClick={()=>void run('gradeTeam',{questionId:c.questionId,playerId:team!.id,result:'incorrect'})}><X size={20}/>Incorrect</Button></div>{step==='result'&&<ContinueQuestion g={g} command={run}/>}
     </>}
     {c.phase==='wager'&&<details className="dd-preview"><summary>Preview question & answer<ChevronDown size={20}/></summary><RichText text={q.prompt}/><AnswerChoices question={q}/><h3>Answer</h3><RichText text={q.answer}/>{q.notes&&<><h3>Notes</h3><RichText text={q.notes}/></>}</details>}

@@ -71,4 +71,25 @@ test('only the host can start/stop/restart the active audio, without changing sc
   assert.deepEqual(g.current,current);assert.equal(team.score,0);
   act(g,'pause');assert.throws(()=>act(g,'controlPresenterMedia',input),/Resume/);
   assert.doesNotThrow(()=>act(g,'controlPresenterMedia',{...input,operation:'stop'}));
+  assert.doesNotThrow(()=>act(g,'controlPresenterMedia',{...input,operation:'pause'}));
+});
+
+test('buzzing during audio or video pauses presenter playback without rewinding, and pause keeps position',()=>{
+  const g=createGame({definition:{rounds:demoRounds()}}),team=addPlayer(g,'Red');startReadyGame(g);
+  const q=g.rounds[0].categories[0].questions[0];act(g,'openQuestion',{questionId:q.id});
+  const input={questionId:q.id,source:'/clip.mp4',operation:'start'};
+  act(g,'controlPresenterMedia',input);
+  assert.equal(g.presenter?.mediaPlaying,true);assert.equal(g.presenter?.sound,true);
+  const resetBefore=g.presenter?.mediaResetVersion;
+  const versionBefore=g.presenter!.version;
+  act(g,'buzz',{},'player',team.id);
+  assert.equal(g.presenter?.mediaPlaying,false);
+  assert.equal(g.presenter?.mediaResetVersion,resetBefore);
+  assert(g.presenter!.version>versionBefore);
+  act(g,'resolveAnswer',{questionId:q.id,playerId:team.id,answerToken:g.current!.answerToken,result:'incorrect'});
+  act(g,'controlPresenterMedia',input);assert.equal(g.presenter?.mediaPlaying,true);
+  act(g,'controlPresenterMedia',{...input,operation:'pause'});
+  assert.equal(g.presenter?.mediaPlaying,false);assert.equal(g.presenter?.mediaResetVersion,resetBefore);
+  act(g,'controlPresenterMedia',input);assert.equal(g.presenter?.mediaPlaying,true);
+  act(g,'closeQuestion');assert.equal(g.presenter?.mediaPlaying,false);
 });

@@ -13,6 +13,7 @@ import {startReadyGame} from './helpers';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import Markdown from '../src/Markdown';
+import {HostClueMedia,PresenterFeedback} from '../src/media-context';
 import {ReadOnlyPresenter} from '../src/presenter-context';
 
 test('presenter Markdown has no clickable links, autoplay or native media controls; host previews retain controls',()=>{
@@ -22,6 +23,11 @@ test('presenter Markdown has no clickable links, autoplay or native media contro
   assert.doesNotMatch(display,/<a\s|\scontrols[=\s>]|\sautoPlay[=\s>]/i);
   const host=renderToStaticMarkup(createElement(Markdown,{text}));
   assert.match(host,/<a\s/);assert.match(host,/\scontrols=/);
+  const g=createGame({definition:{rounds:demoRounds()}});addPlayer(g,'Red');startReadyGame(g);
+  act(g,'openQuestion',{questionId:g.rounds[0].categories[0].questions[0].id});
+  const liveHost=renderToStaticMarkup(createElement(PresenterFeedback.Provider,{value:{connected:true,presenters:[{id:'p1',fullscreen:false,sound:true}]}},createElement(HostClueMedia.Provider,{value:{g:view(g,'host'),clueOnly:true,command:async()=>true}},createElement(Markdown,{text:'[Video](/media/test.mp4)'}))));
+  assert.match(liveHost,/Presenter video/);
+  assert.doesNotMatch(liveHost,/\scontrols=/);
 });
 
 test('host display choices preserve gameplay, survive storage, and reset media on the next clue',()=>{

@@ -187,6 +187,7 @@ function selectableQuestion(g:Game,qid:string){
   }
   return {r,c:c!,q:q!};
 }
+function stopPresenterMedia(g:Game){if(g.presenter?.mediaPlaying){g.presenter.mediaPlaying=false;g.presenter.version++;}}
 function open(g:Game,qid:string,now:number){
   const {r,c,q}=selectableQuestion(g,qid);
   if(g.presenter){g.presenter.mediaPlaying=false;g.presenter.version++;}
@@ -222,29 +223,29 @@ function finish(g:Game,now:number){
     }
   }
 }
-function nextRound(g:Game,index:number,now:number){assert(g.players.length,'Create at least one team before starting');if(g.status==='lobby')assert(g.players.every(p=>p.ready),'Wait until all teams are ready');assert(index>=0&&index<g.rounds.length,'No such round');g.roundIndex=index;g.current=null;g.selection=null;g.paused=false;g.status='playing';g.teamsLocked=true;g.undo=[];syncFinalPresentation(g);if(g.rounds[index].type==='final'){const round=g.rounds[index];if(g.finalCategorySelection?.roundId!==round.id)g.finalCategorySelection={roundId:round.id,rejectedCategoryIds:[]};if(round.categories.length===1){const q=round.categories[0].questions[0];if(q&&isQuestionFilled(q))open(g,q.id,now);}}else delete g.finalCategorySelection;}
+function nextRound(g:Game,index:number,now:number){assert(g.players.length,'Create at least one team before starting');if(g.status==='lobby')assert(g.players.every(p=>p.ready),'Wait until all teams are ready');assert(index>=0&&index<g.rounds.length,'No such round');stopPresenterMedia(g);g.roundIndex=index;g.current=null;g.selection=null;g.paused=false;g.status='playing';g.teamsLocked=true;g.undo=[];syncFinalPresentation(g);if(g.rounds[index].type==='final'){const round=g.rounds[index];if(g.finalCategorySelection?.roundId!==round.id)g.finalCategorySelection={roundId:round.id,rejectedCategoryIds:[]};if(round.categories.length===1){const q=round.categories[0].questions[0];if(q&&isQuestionFilled(q))open(g,q.id,now);}}else delete g.finalCategorySelection;}
 
 /** All gameplay mutations run synchronously on the server. No client supplies a score or a buzz timestamp. */
 export function act(g:Game,action:string,data:Input={},role:'host'|'player'='host',playerId:string|null=null,now=Date.now()){
   assert(role==='host'||['buzz','ready','wager','finalAnswer'].includes(action),'Host access required');
   const self=g.players.find(p=>p.id===playerId);if(role==='player')assert(self,'Join the game first');
   if(action==='reset'){
-    delete g.finalPresentation;delete g.finalCategorySelection;delete g.resultsSkipped;
+    delete g.finalPresentation;delete g.finalCategorySelection;delete g.resultsSkipped;stopPresenterMedia(g);
     Object.assign(g,{status:'lobby',paused:false,roundIndex:0,teamsLocked:false,members:[],players:[],played:[],current:null,modifierClaims:[],history:[],undo:[],questionCount:0,selection:null,announcement:null,revision:g.revision+1});
     return;
   }
   if(action==='controlPresenterMedia'){
     const c=g.current;
-    assert(c&&c.questionId===data.questionId&&['question','final'].includes(c.phase),'This audio clue is no longer active');
-    assert(['start','stop','restart'].includes(data.operation),'Choose Start, Stop or Restart');
-    assert(typeof data.source==='string'&&data.source.length>0&&data.source.length<=4096,'Choose an audio source');
-    assert(data.operation==='stop'||!g.paused,'Resume the game before playing audio');
+    assert(c&&c.questionId===data.questionId&&['question','final'].includes(c.phase),'This media clue is no longer active');
+    assert(['start','pause','stop','restart'].includes(data.operation),'Choose Pause, Start, Stop or Restart');
+    assert(typeof data.source==='string'&&data.source.length>0&&data.source.length<=4096,'Choose a media source');
+    assert(data.operation==='stop'||data.operation==='pause'||!g.paused,'Resume the game before playing media');
     g.presenter??={fullscreen:false,sound:false,mediaPlaying:false,version:0};
     const p=g.presenter;
-    p.mediaSource=data.source;p.mediaPlaying=data.operation!=='stop';
+    p.mediaSource=data.source;p.mediaPlaying=data.operation==='start'||data.operation==='restart';
     if(p.mediaPlaying)p.sound=true;
     p.mediaCommandVersion=(p.mediaCommandVersion||0)+1;
-    if(data.operation!=='start')p.mediaResetVersion=(p.mediaResetVersion||0)+1;
+    if(data.operation==='stop'||data.operation==='restart')p.mediaResetVersion=(p.mediaResetVersion||0)+1;
     p.version++;g.revision++;return;
   }
   if(action==='setPresenter'){
@@ -253,6 +254,7 @@ export function act(g:Game,action:string,data:Input={},role:'host'|'player'='hos
     for(const key of keys)if(key in data)assert(typeof data[key]==='boolean','Presenter controls must be on or off');
     g.presenter??={fullscreen:false,sound:false,mediaPlaying:false,version:0};
     for(const key of keys)if(key in data)g.presenter[key]=data[key];
+    if(data.mediaPlaying===true&&!('sound' in data))g.presenter.sound=true;
     if('mediaPlaying' in data){g.presenter.mediaCommandVersion=(g.presenter.mediaCommandVersion||0)+1;delete g.presenter.mediaSource;}
     g.presenter.version++;g.revision++;return;
   }
@@ -277,7 +279,7 @@ export function act(g:Game,action:string,data:Input={},role:'host'|'player'='hos
     assert(g.status==='playing'&&!g.paused,'Game is not running');const c=g.current;assert(c&&c.phase==='question'&&!c.revealed&&!c.revealAt&&!c.closed,'No active question');assert(!currentQuestion(g)?.dailyDouble,'Only the assigned team answers this Daily Double');assert(self&&self.blockedUntil<=now,'Your button is temporarily blocked');
     if(!c!.buzzOpen){assert(!c!.answeringId,'Another team is answering');if(g.settings.earlyPenaltyMs>0){self!.blockedUntil=now+g.settings.earlyPenaltyMs;g.revision++;}throw new Error('Buzzers are closed');}
     assert(!c!.attempted.includes(playerId!),'Your team already attempted this question');assert(!c!.buzzes.some(b=>b.playerId===playerId),'Your team already buzzed');assert(!c!.answeringId,'Another team is answering');
-    c!.buzzes.push({playerId:playerId!,at:now,order:c!.buzzes.length+1});self!.stats.buzzes++;if(!c!.answeringId){c!.answeringId=playerId;c!.answerToken=uid();c!.buzzOpen=false;}syncImageReveal(g,now);g.revision++;return;
+    c!.buzzes.push({playerId:playerId!,at:now,order:c!.buzzes.length+1});self!.stats.buzzes++;if(!c!.answeringId){c!.answeringId=playerId;c!.answerToken=uid();c!.buzzOpen=false;stopPresenterMedia(g);}syncImageReveal(g,now);g.revision++;return;
   }
   if(action==='wager'||action==='finalAnswer'){
     assert(g.status==='playing'&&!g.paused,'Game is not running');
@@ -377,7 +379,7 @@ export function act(g:Game,action:string,data:Input={},role:'host'|'player'='hos
         assert(q?.dailyDouble||g.rounds[g.roundIndex].type==='final'||c!.closed||c!.revealed||c!.revealAt!==null,'Judge the answering team or end this question');
         assert(c!.revealAt===null||c!.revealed,'Wait until the answer is revealed');
         if(hasCorrectResult(c!)&&!c!.revealed){reveal(g,now);label='Answer revealed';}
-        else{if(!g.played.includes(c!.questionId))g.played.push(c!.questionId);g.current=null;label='Question closed';}
+        else{stopPresenterMedia(g);if(!g.played.includes(c!.questionId))g.played.push(c!.questionId);g.current=null;label='Question closed';}
         break;
       }
       case'endQuestion':{
@@ -389,11 +391,11 @@ export function act(g:Game,action:string,data:Input={},role:'host'|'player'='hos
         if(!c!.revealed&&c!.revealAt===null)reveal(g,now);
         label='Question ended · answer revealed';break;
       }
-      case'closeQuestion':assert(g.rounds[g.roundIndex].type!=='final','Finish the game after judging all final answers');assert(c,'No active question');if(!g.played.includes(c!.questionId))g.played.push(c!.questionId);g.current=null;label='Question closed';break;
+      case'closeQuestion':assert(g.rounds[g.roundIndex].type!=='final','Finish the game after judging all final answers');assert(c,'No active question');stopPresenterMedia(g);if(!g.played.includes(c!.questionId))g.played.push(c!.questionId);g.current=null;label='Question closed';break;
       case'openBuzzers':assert(!q?.dailyDouble,'Daily Double has one required answerer');assert(c&&!c.revealed&&!c.revealAt&&c.phase==='question'&&!c.closed&&!g.paused,'No active question');c!.buzzOpen=true;c!.answeringId=null;c!.buzzes=[];label='Buzzers opened';break;
       case'closeBuzzers':assert(c,'No question');c!.buzzOpen=false;label='Buzzers closed';break;
       case'resetBuzzers':assert(!q?.dailyDouble,'Daily Double has one required answerer');assert(c&&c.phase==='question'&&!c.revealed&&!c.revealAt&&!c.closed,'Question is closed');c!.buzzes=[];c!.answeringId=null;c!.attempted=[];c!.buzzOpen=true;label='Buzzers reset';break;
-      case'answerer':assert(!q?.dailyDouble,'Daily Double has one required answerer');assert(c&&c.phase==='question'&&!c.closed&&!c.revealAt,'No active question');assert(g.players.some(p=>p.id===data.playerId),'Choose a team');c!.answeringId=data.playerId;c!.answerToken=uid();c!.buzzOpen=false;label='Answering team changed';break;
+      case'answerer':assert(!q?.dailyDouble,'Daily Double has one required answerer');assert(c&&c.phase==='question'&&!c.closed&&!c.revealAt,'No active question');assert(g.players.some(p=>p.id===data.playerId),'Choose a team');c!.answeringId=data.playerId;c!.answerToken=uid();c!.buzzOpen=false;stopPresenterMedia(g);label='Answering team changed';break;
       case'setDailyDoubleChooser':{
         assert(g.status==='playing'&&!g.paused&&c?.phase==='wager'&&q?.dailyDouble,'No Daily Double awaiting assignment');
         assert(g.players.length>=2,'Add at least two teams to play this Daily Double');
