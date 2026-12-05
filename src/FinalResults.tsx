@@ -30,7 +30,6 @@ export function FinalResults({g,previewTime}:{g:GameView;previewTime?:number}){
         {winner&&<Trophy className="finale-trophy" size={48} aria-hidden="true"/>}
         <h1>{active.teams.map(team=>team.name).join(' & ')}</h1>
         <div className="finale-points"><strong>{number(active.score)}</strong><span>points</span></div>
-        {finalAnswer&&<div className="finale-submissions">{active.teams.map(team=>{const entry=g.current?.wagers[team.id];return entry?<div key={team.id}><strong>{team.name}</strong><p>{entry.answer||'No answer'}</p><span>{number(entry.wager)} wager · {entry.correct?'Correct':'Incorrect'}</span></div>:null;})}</div>}
         {!winner&&<div className="finale-next" aria-hidden="true"><i key={step}/></div>}
       </div>:<div className="finale-countdown">
         <span className="eyebrow">The results are in</span>
@@ -40,11 +39,19 @@ export function FinalResults({g,previewTime}:{g:GameView;previewTime?:number}){
     </div>
     {finalAnswer&&!showAnswer&&<div className="finale-answer-summary"><span className="eyebrow">Final answer</span><RichText text={finalAnswer}/></div>}
     <div className="finale-teams" aria-label="Team standings">
-      {g.players.map(team=>{
+      {(winner?[...g.players].sort((a,b)=>b.score-a.score):g.players).map(team=>{
         const index=groups.findIndex(group=>group.score===team.score),visible=index<=step,isWinner=visible&&groups[index].rank===1;
+        const entry=finalAnswer?g.current?.wagers[team.id]:undefined;
         return <div className={`finale-team ${visible?'is-revealed':''} ${isWinner?'is-winner':''}`} key={team.id}>
-          <span className="finale-team-name"><i className="player-marker" style={{background:team.color}}/>{team.name}</span>
-          {visible?<div className="finale-team-result"><span>#{groups[index].rank}</span><strong>{number(team.score)}</strong>{finalAnswer&&g.current?.wagers[team.id]&&<><small>{g.current.wagers[team.id].correct?'Correct':'Incorrect'} · {number(g.current.wagers[team.id].wager)} wager</small><p className="finale-team-answer">{g.current.wagers[team.id].answer||'No answer'}</p></>}</div>:<span className="finale-hidden-score" aria-label="Not revealed yet">···</span>}
+          <div className="finale-team-head">
+            <span className="finale-team-name"><i className="player-marker" style={{background:team.color}}/>{team.name}</span>
+            {visible&&<span className="finale-team-rank">#{groups[index].rank}</span>}
+          </div>
+          {visible?<div className="finale-team-result">
+            <strong>{number(team.score)}</strong>
+            {entry&&<small className={entry.correct?'is-correct':'is-incorrect'}>{entry.correct?'Correct':'Incorrect'} · {number(entry.wager)} wager</small>}
+            {entry&&<p className="finale-team-answer">{entry.answer||'No answer'}</p>}
+          </div>:<span className="finale-hidden-score" aria-label="Not revealed yet">···</span>}
         </div>;
       })}
     </div>
